@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>جستجوی کتاب با Open Library</title>
+    <style>
+        body {
+            font-family: Tahoma, Arial, sans-serif;
+            background-color: #e9ecef;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            padding: 25px;
+            border: 1px solid #dee2e6;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: 24px;
+            margin-top: 0;
+            margin-bottom: 20px;
+        }
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        #searchInput {
+            flex: 1;
+            padding: 10px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            transition: border 0.2s;
+        }
+        #searchInput:focus {
+            border-color: #007bff;
+        }
+        #searchBtn {
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        #searchBtn:hover {
+            background-color: #0056b3;
+        }
+        #searchBtn:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        .results {
+            margin-top: 20px;
+        }
+        .book-item {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 12px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .book-title {
+            font-weight: bold;
+            font-size: 18px;
+            color: #007bff;
+            margin-bottom: 5px;
+        }
+        .book-author {
+            color: #495057;
+            margin: 5px 0;
+        }
+        .book-year {
+            color: #6c757d;
+            font-size: 14px;
+        }
+        .error {
+            color: #dc3545;
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+        }
+        .loading {
+            color: #007bff;
+            text-align: center;
+            padding: 20px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📚 جستجوی کتاب در Open Library</h1>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="نام کتاب را وارد کنید (مثلاً: python)">
+            <button id="searchBtn">جستجو</button>
+        </div>
+        <div id="results" class="results"></div>
+    </div>
+
+    <script>
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const resultsDiv = document.getElementById('results');
+
+        let currentPage = 1;
+        let totalPages = 1;
+
+        function loadPageNumber() {
+            const savedPage = localStorage.getItem('currentPage');
+            currentPage = savedPage ? parseInt(savedPage) : 1;
+        }
+
+        function saveNextPage() {
+            const nextPage = currentPage + 1;
+            if (nextPage > totalPages) {
+                localStorage.setItem('currentPage', 1);
+            } else {
+                localStorage.setItem('currentPage', nextPage);
+            }
+        }
+
+        async function searchBooks() {
+            const query = searchInput.value.trim();
+
+            if (!query.trim()) {
+                resultsDiv.innerHTML = '<div class="error">لطفاً یک عبارت جستجو وارد کنید.</div>';
+                return;
+            }
+
+            resultsDiv.innerHTML = '<div class="loading">در حال جستجو...</div>';
+            searchBtn.disabled = true;
+
+            try {
+                const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(query)}&page=${currentPage}&limit=10&fields=title,author_name,first_publish_year`;
+                const response = await fetch(url);
+                
+                if (!response.ok) {
+                    throw new Error(`خطای HTTP: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const books = data.docs;
+                const numFound = data.num_found || 0;
+                totalPages = Math.ceil(numFound / 10);
+
+                if (currentPage > totalPages || books.length === 0) {
+                    currentPage = 1;
+                    localStorage.setItem('currentPage', 1);
+                    if (totalPages > 0) {
+                        return searchBooks();
+                    } else {
+                        resultsDiv.innerHTML = '<div class="error">هیچ کتابی یافت نشد.</div>';
+                        return;
+                    }
+                }
+
+                let html = '';
+                books.forEach(book => {
+                    const title = book.title || 'عنوان نامشخص';
+                    const authors = book.author_name ? book.author_name.join('، ') : 'نویسنده نامشخص';
+                    const year = book.first_publish_year || 'نامشخص';
+
+                    html += `
+                        <div class="book-item">
+                            <div class="book-title">${title}</div>
+                            <div class="book-author">✍️ نویسنده: ${authors}</div>
+                            <div class="book-year">📅 سال انتشار: ${year}</div>
+                        </div>
+                    `;
+                });
+
+                html += `<div style="text-align:center; margin-top:15px; color:#2c3e50;">صفحه ${currentPage} از ${totalPages}</div>`;
+                resultsDiv.innerHTML = html;
+
+                saveNextPage();
+
+            } catch (error) {
+                resultsDiv.innerHTML = `<div class="error">خطا در دریافت اطلاعات: ${error.message}</div>`;
+            } finally {
+                searchBtn.disabled = false;
+            }
+        }
+
+        window.addEventListener('load', () => {
+            loadPageNumber();
+            searchBooks();
+        });
+
+        searchBtn.addEventListener('click', () => {
+            loadPageNumber();
+            searchBooks();
+        });
+
+        searchInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                loadPageNumber();
+                searchBooks();
+            }
+        });
+    </script>
+</body>
+</html>
